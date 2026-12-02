@@ -22,7 +22,10 @@ export const store = {
 
   async api(path, opts = {}) {
     const r = await fetch(path, { ...opts, headers: { "content-type": "application/json", "x-app-key": key, ...(opts.headers || {}) } });
-    if (!r.ok) { const e = new Error("HTTP " + r.status); e.status = r.status; throw e; }
+    if (!r.ok) {
+      let msg = ""; try { msg = (await r.json()).error || ""; } catch (x) {}
+      const e = new Error(msg || "HTTP " + r.status); e.status = r.status; throw e;
+    }
     return r.status === 204 ? null : r.json();
   },
 
@@ -44,7 +47,7 @@ export const store = {
       this.status = "Synced with your account";
     } catch (e) {
       this.online = false;
-      this.status = e.status === 401 ? "App key is wrong. Check Settings." : "Can't reach the server. Saved on this phone.";
+      this.status = e.status === 401 ? "App key is wrong. Check Settings." : `Can't reach the server (${e.status || "offline"}${e.message && !/^HTTP/.test(e.message) ? ": " + e.message : ""}). Saved on this phone.`;
     }
   },
 
