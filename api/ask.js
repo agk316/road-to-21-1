@@ -14,8 +14,8 @@ export default async function handler(req, res) {
   try {
     const d = await planAndLogs(uid, planId);
     if (!d) return res.status(404).json({ error: "Plan not found" });
-    const ask = `Give feedback on the session of ${date}. 3 to 5 short lines. Plain words, short sentences, direct, no preamble, no markdown. Work out the pace and compare it with the target. If you see warning signs, say what to change in the next sessions. End with one line on what to focus on next.`;
-    const prompt = coachText(d.plan, d.logs, new Date()) + "\n\n## Question\n" + ask;
+    const ask = `Review the session of ${date} (see "Session to review"). 4 to 6 short lines. Plain words, short sentences, direct, no preamble, no markdown. Quote real numbers. Most weight on: 1) the athlete's notes for this session: answer them directly; 2) actual vs this session's targets: distance, and pace per step vs its target pace. Then, briefly: 3) vs earlier sessions of the same kind and the last 7 days: better, same or worse; 4) what it means for the race goal. The "Athlete" section is background only: do not repeat general beginner advice or basic running tips. If something is missing from the log, say what to log next time. End with one line on what to focus on next.`;
+    const prompt = coachText(d.plan, d.logs, new Date(), date) + "\n\n## Question\n" + ask;
     // Busy models (503/500/429) are common on the free tier: retry once, then try backup models.
     const models = [...new Set([env("GEMINI_MODEL") || "gemini-flash-latest", "gemini-flash-lite-latest", "gemini-2.5-flash"])];
     let r, j, last = "";

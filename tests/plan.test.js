@@ -62,3 +62,17 @@ test("generic plans end on a Sunday race, with paces from the goal", () => {
   }
   assert.equal(pacesFromGoal(5, 1500).race, "4:57–5:03");
 });
+
+test("coach review compares a session with its plan and earlier ones", () => {
+  const logs = {
+    "2026-12-01": { done: true, km: "5", time: "33:00", hr: "130", effort: 4 },
+    "2026-12-02": { done: true, km: "6", time: "39:00", hr: "140", effort: 6, notes: "Legs heavy" },
+  };
+  const t = coachText({ ...P, name: "Half Marathon" }, logs, new Date(2026, 11, 2, 9), "2026-12-02");
+  assert.match(t, /## Session to review: 2026-12-02/);
+  assert.match(t, /Actual: 6 km/);
+  assert.match(t, /Notes: Legs heavy/);
+  assert.match(t, /Last 7 days before it: 2026-12-01/);
+  assert.match(t, /## Week by week/);
+  assert.ok(t.indexOf("Session to review") < t.indexOf("## Athlete"));
+});
