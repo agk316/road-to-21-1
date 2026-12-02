@@ -1,0 +1,114 @@
+// Progress charts as plain SVG. Colors come from CSS tokens (--c-plan, --c-log).
+import { RACE_DAY, iso, nice, planFor, effSlot, todayIndex, PLAN } from "./plan.js";
+import { esc, fmtP, secs } from "./util.js";
+
+const W = 340, H = 180, PL = 36, PR = 8, PT = 12, PB = 26;
+
+export function progressData(logs, overrides) {
+  const T = Math.max(1, Math.min(RACE_DAY, todayIndex()));
+  const weeks = [];
+  for (let w = 0; w < 8; w++) {
+    let plan = 0, done = 0;
+    for (let i = Math.max(1, w * 7); i < w * 7 + 7 && i < PLAN.length; i++) {
+      plan += +planFor(effSlot(i, logs), overrides).km || 0;
+      const l = logs[iso(i)];
+      if (l && l.done) done += parseFloat(l.km) || 0;
+    }
+    weeks.push({ w: w + 1, plan: Math.round(plan * 10) / 10, done: Math.round(done * 10) / 10, past: w * 7 <= T });
+  }
+  const runs = [];
+  for (let i = 1; i <= RACE_DAY; i++) {
+    const l = logs[iso(i)];
+    if (!l || !l.done) continue;
+    const km = parseFloat(l.km), s = secs(l.time), hr = parseFloat(l.hr);
+    const p = planFor(effSlot(i, logs), overrides);
+    // Skip impossible paces (e.g. a workout stopped early): keep 3:00 to 15:00 per km.
+    if (km > 0 && s > 0 && s / km >= 180 && s / km <= 900) runs.push({ i, date: nice(i), km, pace: s / km, hr: hr > 0 ? hr : null, type: p.type });
+  }
+  let km = 0, n = 0;
+  for (const wk of weeks) km += wk.done;
+  for (const l of Object.values(logs)) if (l && l.done) n++;
+  return { weeks, runs, totalKm: Math.round(km * 10) / 10, sessions: n };
+}
+
+function axis(yMax, fmt, ticks = 4) {
+  let g = "";
+  for (let t = 0; t <= ticks; t++) {
+    const v = (yMax * t) / ticks, y = PT + (H - PT - PB) * (1 - t / ticks);
+    g += `<line x1="${PL}" x2="${W - PR}" y1="${y}" y2="${y}" class="grid"/><text x="${PL - 6}" y="${y + 4}" class="tick" text-anchor="end">${fmt(v)}</text>`;
+  }
+  return g;
+}
+
+export function weeklyChart(weeks) {
+  const max = Math.max(10, ...weeks.map((w) => Math.max(w.plan, w.done)));
+  const yMax = Math.ceil(max / 20) * 20;
+  const cw = (W - PL - PR) / weeks.length, bw = Math.min(14, (cw - 8) / 2);
+  const y = (v) => PT + (H - PT - PB) * (1 - v / yMax);
+  let bars = "";
+  weeks.forEach((w, k) => {
+    const x0 = PL + cw * k + cw / 2 - bw - 1;
+    const bar = (x, v, cls) => {
+      if (!v) return "";
+      const top = y(v), h = y(0) - top, r = Math.min(4, h);
+      return `<path class="${cls}" d="M${x},${y(0)} V${top + r} Q${x},${top} ${x + r},${top} H${x + bw - r} Q${x + bw},${top} ${x + bw},${top + r} V${y(0)} Z"/>`;
+    };
+    bars += `<g class="hit" data-tip="Week ${w.w}: planned ${w.plan} km, logged ${w.done} km">${bar(x0, w.plan, "plan")}${bar(x0 + bw + 2, w.done, "log")}
+      <rect x="${PL + cw * k}" y="${PT}" width="${cw}" height="${H - PT - PB}" fill="transparent"/>
+      <text x="${PL + cw * k + cw / 2}" y="${H - 8}" class="tick" text-anchor="middle">W${w.w}</text></g>`;
+  });
+  return `<figure class="chart"><figcaption><b>Weekly km</b><span class="legend"><i class="sw plan"></i>Planned <i class="sw log"></i>Logged</span></figcaption>
+  <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Weekly kilometres, planned and logged">${axis(yMax, (v) => Math.round(v))}${bars}</svg><div class="tip" hidden></div></figure>`;
+}
+
+export function lineChart({ title, label, points, get, fmt, cls, band, invert }) {
+  const pts = points.filter((p) => get(p) != null);
+  if (pts.length < 1) return `<figure class="chart"><figcaption><b>${title}</b></figcaption><p class="mute">No data yet. Log a few runs with ${label}.</p></figure>`;
+  const vals = pts.map(get).concat(band ? band : []);
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  const pad = (hi - lo) * 0.15 || hi * 0.05 || 1;
+  lo -= pad; hi += pad;
+  const x = (i) => PL + ((W - PL - PR) * (i - 1)) / (RACE_DAY - 1);
+  // invert: faster pace (smaller number) is drawn higher.
+  const y = (v) => PT + (H - PT - PB) * (invert ? (v - lo) / (hi - lo) : 1 - (v - lo) / (hi - lo));
+  let grid = "";
+  for (let t = 0; t <= 3; t++) {
+    const v = lo + ((hi - lo) * t) / 3, yy = y(v);
+    grid += `<line x1="${PL}" x2="${W - PR}" y1="${yy}" y2="${yy}" class="grid"/><text x="${PL - 6}" y="${yy + 4}" class="tick" text-anchor="end">${fmt(v)}</text>`;
+  }
+  for (let w = 0; w < 8; w++) grid += `<text x="${x(Math.max(1, w * 7 + 3))}" y="${H - 8}" class="tick" text-anchor="middle">W${w + 1}</text>`;
+  const bandR = band ? `<rect class="band" x="${PL}" width="${W - PL - PR}" y="${Math.min(y(band[0]), y(band[1]))}" height="${Math.abs(y(band[0]) - y(band[1]))}"/>` : "";
+  const path = pts.map((p, k) => (k ? "L" : "M") + x(p.i).toFixed(1) + "," + y(get(p)).toFixed(1)).join(" ");
+  const dots = pts.map((p) => `<g class="hit" data-tip="${esc(p.date)}: ${fmt(get(p))}${label === "pace" ? "/km" : " bpm"} · ${p.km} km"><circle class="${cls}" cx="${x(p.i)}" cy="${y(get(p))}" r="4"/><circle cx="${x(p.i)}" cy="${y(get(p))}" r="12" fill="transparent"/></g>`).join("");
+  return `<figure class="chart"><figcaption><b>${title}</b>${band ? `<span class="legend"><i class="sw band"></i>Race pace</span>` : ""}</figcaption>
+  <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(title)}">${grid}${bandR}<path class="line ${cls}" d="${path}"/>${dots}</svg><div class="tip" hidden></div></figure>`;
+}
+
+export function chartsView(logs, overrides) {
+  const d = progressData(logs, overrides);
+  const rows = d.runs.map((r) => `<tr><td>${esc(r.date)}</td><td>${r.km}</td><td>${fmtP(r.pace)}</td><td>${r.hr ?? "–"}</td></tr>`).join("");
+  return `<div class="tiles"><div class="tile"><span>Km logged</span><b>${d.totalKm}</b></div><div class="tile"><span>Sessions done</span><b>${d.sessions}</b></div></div>
+  ${weeklyChart(d.weeks)}
+  ${lineChart({ title: "Pace per run (min/km, faster is higher)", label: "pace", points: d.runs, get: (p) => p.pace, fmt: fmtP, cls: "log", band: [335, 340], invert: true })}
+  ${lineChart({ title: "Average heart rate (bpm)", label: "heart rate", points: d.runs, get: (p) => p.hr, fmt: (v) => Math.round(v), cls: "plan" })}
+  <details class="card"><summary>Show as a table</summary><table class="tbl"><thead><tr><th>Day</th><th>Km</th><th>Pace</th><th>HR</th></tr></thead><tbody>${rows || '<tr><td colspan="4">No runs yet</td></tr>'}</tbody></table></details>`;
+}
+
+// Tooltips: tap or hover a bar/dot.
+export function bindTips(root) {
+  root.querySelectorAll(".chart").forEach((fig) => {
+    const tip = fig.querySelector(".tip");
+    if (!tip) return;
+    const show = (g, ev) => {
+      tip.textContent = g.dataset.tip;
+      tip.hidden = false;
+      const r = fig.getBoundingClientRect();
+      const x = Math.min(r.width - 10, Math.max(10, ev.clientX - r.left));
+      tip.style.left = x + "px";
+      tip.style.top = Math.max(0, ev.clientY - r.top - 44) + "px";
+      fig.querySelectorAll(".hit").forEach((h) => h.classList.toggle("on", h === g));
+    };
+    fig.querySelectorAll(".hit").forEach((g) => { g.addEventListener("pointerenter", (e) => show(g, e)); g.addEventListener("click", (e) => show(g, e)); });
+    fig.addEventListener("pointerleave", () => { tip.hidden = true; fig.querySelectorAll(".hit.on").forEach((h) => h.classList.remove("on")); });
+  });
+}
