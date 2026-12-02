@@ -378,7 +378,7 @@ function bind() {
     const obj = { ...prev, date: k, slot: e, session: day(e).text, type: typeOf(P, day(e).type)[0], km: $("km").value.trim(), time: $("time").value.trim(), hr: $("hr").value.trim(), effort: +$("eff").value, notes: $("notes").value.trim(), done: $("done").checked || !!$("km").value.trim(), updatedAt: new Date().toISOString() };
     $("msg").textContent = "Saving…";
     try { await store.put(k, obj); flash = "Saved."; } catch (x) { flash = "Couldn't save. Check your connection and try again."; render(); return; }
-    render(); if (obj.done) autoCoach(k);
+    render(); autoCoach(k);
   });
   on("watch", fillFromWatch);
 
