@@ -245,18 +245,22 @@ function viewAuth() {
 }
 function nextMonday() { const d = now0(); d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7)); return d.toISOString().slice(0, 10); }
 const legacy = () => { try { return JSON.parse(localStorage.getItem("r211") || "null"); } catch (e) { return null; } };
+const TPL_NAMES = { "5k": "5K", "10k": "10K", half: "Half Marathon", "half-marathon": "Half Marathon" };
 function viewNewPlan() {
   const leg = legacy() && Object.keys(legacy()).length;
+  const tid = newTpl || (leg ? "half-marathon" : "5k"), t = TEMPLATES.find((x) => x.id === tid);
   return `<div class="auth"><h2>${store.plans.length ? "New plan" : "Your first plan"}</h2>
-    <label>Template<select id="nTpl">${TEMPLATES.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join("")}</select></label>
-    <label>Plan name<input id="nName" value="${leg ? "Half Marathon" : "Half Marathon"}"></label>
-    <label>Start date (a Monday works best)<input id="nStart" type="date" value="${leg ? "2026-11-30" : nextMonday()}"></label>
-    <label>About you (the coach reads this)<textarea id="nAbout" placeholder="Age, experience, goal, injuries…">${leg ? esc(ARUN_ABOUT) : ""}</textarea></label>
+    <label>Plan<select id="nTpl">${TEMPLATES.map((x) => `<option value="${x.id}"${x.id === tid ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
+    ${t.goal ? `<label>Goal finish time (h:mm:ss or mm:ss)<input id="nGoal" value="${t.goal}" inputmode="numeric"></label><p class="mute" style="margin:-6px 0 0">Your training paces are worked out from this.</p>` : ""}
+    <label>Plan name<input id="nName" value="${esc(TPL_NAMES[tid] || "My plan")}"></label>
+    <label>Start date (a Monday works best)<input id="nStart" type="date" value="${tid === "half-marathon" && leg ? "2026-11-30" : nextMonday()}"></label>
+    <label>About you (the coach reads this)<textarea id="nAbout" placeholder="Age, experience, goal, injuries…">${tid === "half-marathon" && leg ? esc(ARUN_ABOUT) : ""}</textarea></label>
     ${leg ? `<label class="chk"><input type="checkbox" id="nImp" checked> Bring in the logs saved on this phone</label>` : ""}
     <button class="p xl" id="nGo">Create plan</button>
     ${store.plans.length ? '<button class="link" id="nCancel">Cancel</button>' : ""}
     <p class="mute" id="nMsg" style="margin:0">${esc(flash)}</p></div>`;
 }
+let newTpl = "";
 
 /* ---------- render ---------- */
 let screen = "app"; // auth | newplan | app | error
@@ -299,13 +303,17 @@ function bindAuth() {
       else { await store.setPassword(pw); flash = ""; await afterSignIn(); }
     } catch (e) { msg(e.message || "That didn't work. Try again."); }
   });
-  on("nCancel", () => { screen = "app"; flash = ""; render(); });
+  on("nCancel", () => { screen = "app"; flash = ""; newTpl = ""; render(); });
+  const nt = $("nTpl"); if (nt) nt.onchange = () => { newTpl = nt.value; render(); };
   on("nGo", async () => {
     const t = TEMPLATES.find((x) => x.id === $("nTpl").value), start = $("nStart").value;
     if (!start) { msg("Pick a start date."); return; }
+    const goalSecs = $("nGoal") ? secs($("nGoal").value.split(":").length === 2 ? "0:" + $("nGoal").value : $("nGoal").value) : 0;
+    if ($("nGoal") && !(goalSecs > 600)) { msg("Enter a goal time, like 30:00 or 2:00:00."); return; }
     msg("Creating…");
     try {
-      await store.createPlan(t.make({ start, name: $("nName").value.trim() || "My plan", about: $("nAbout").value.trim() }));
+      await store.createPlan(t.make({ start, goalSecs, name: $("nName").value.trim() || "My plan", about: $("nAbout").value.trim() }));
+      newTpl = "";
       if ($("nImp") && $("nImp").checked) { const n = await store.importLogs(legacy()); try { localStorage.setItem("r211:imported", localStorage.getItem("r211")); localStorage.removeItem("r211"); } catch (e) {} flash = `Plan created. Brought in ${n} log${n === 1 ? "" : "s"}.`; }
       setPlan(); screen = "app"; page = "today"; render(); autoSync(true);
     } catch (e) { msg(e.message || "Couldn't create the plan."); }

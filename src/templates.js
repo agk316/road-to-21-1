@@ -85,7 +85,75 @@ export function halfMarathon({ start = "2026-11-30", name = "Half Marathon", abo
   };
 }
 
-export const TEMPLATES = [{ id: "half-marathon", name: "Half marathon · 8 weeks · sub-2:00", make: halfMarathon }];
+/* ---------- generic plans: paces worked out from a goal time ---------- */
+// Riegel's formula estimates the time for another distance from one result.
+const riegel = (t, d1, d2) => t * Math.pow(d2 / d1, 1.06);
+const mss = (x) => { x = Math.round(x); return Math.floor(x / 60) + ":" + String(x % 60).padStart(2, "0"); };
+const band = (p, lo, hi) => `${mss(p + lo)}–${mss(p + hi)}`;
+export function pacesFromGoal(distKm, goalSecs) {
+  const per = (d) => riegel(goalSecs, distKm, d) / d; // seconds per km at distance d
+  return {
+    easy: band(per(42.2) * 1.12, 0, 30),
+    steady: band(per(15), -5, 5),
+    race: band(goalSecs / distKm, -3, 3),
+    fast: band(per(3), -5, 5),
+  };
+}
+const lerp = (a, b, t) => Math.round((a + (b - a) * t) * 2) / 2;
+
+// A Monday-to-Sunday week: rest, speed, easy + strength, steady or race pace, rest, long, easy. Race on the last Sunday.
+function generic({ distKm, weeks, longStart, longPeak, easyKm, label, start, name, about, goalSecs }) {
+  const days = [];
+  for (let w = 0; w < weeks; w++) {
+    const last = w === weeks - 1, taper = w === weeks - 2, t = Math.min(1, w / Math.max(1, weeks - 3));
+    const easy = lerp(easyKm, easyKm + 2, t);
+    const longKm = taper ? Math.round(longPeak * 0.6) : lerp(longStart, longPeak, t);
+    const reps = w % 3 === 0 ? [6, 0.4, "90 s"] : w % 3 === 1 ? [5, 0.8, "2 min"] : [4, 1, "2 min"];
+    const steadyKm = lerp(2, Math.min(8, Math.round(distKm * 0.4)), t);
+    days.push({ type: "R", km: 0, title: w === 0 ? "Rest. Plan starts tomorrow" : "Rest", text: "Rest", blocks: [] });
+    if (last) {
+      days.push(racePace(4, 3, "2 min"));
+      days.push({ type: "E", km: 4, title: "4 km easy", text: "4 km easy", blocks: [one(run(4, "easy"))] });
+      days.push({ type: "E", km: 3, title: "3 km easy + 4 short bursts", text: "3 km easy, then 4 short bursts", blocks: [one(run(3, "easy")), rep(4, { act: "run", amt: "20 s", zone: "fast", s: 20 }, { act: "walk", amt: "back to start", zone: "any" })] });
+      days.push({ type: "R", km: 0, title: "Rest", text: "Rest", blocks: [] });
+      days.push({ type: "E", km: 2, title: "Shakeout jog", text: "Shakeout: 15 min very easy", blocks: [one(jog(15))] });
+      days.push({ type: "X", km: distKm, title: `RACE DAY: ${label}`, text: `Race day: ${label}. Start a little slower than race pace, then settle in.`, note: "Trust the training.",
+        blocks: [one({ act: "run", amt: `First ${Math.max(1, Math.round(distKm / 7))} km`, zone: "hold", d: Math.max(1, Math.round(distKm / 7)) }, { act: "run", amt: "Middle", zone: "race", d: distKm - Math.max(1, Math.round(distKm / 7)) - Math.min(3, Math.round(distKm / 5)) }, { act: "run", amt: `Last ${Math.min(3, Math.round(distKm / 5))} km`, zone: "all", d: Math.min(3, Math.round(distKm / 5)) })] });
+      break;
+    }
+    const km = Math.round((reps[0] * reps[1] + 4) * 2) / 2;
+    days.push(fast(km, reps[0], reps[1], reps[2]));
+    days.push(easyB(easy, taper));
+    days.push(w >= weeks - 4 ? racePace(Math.round(steadyKm + 4), Math.max(2, Math.round(steadyKm)), "1 min")
+      : { type: "M", km: steadyKm + 3, title: `${steadyKm + 3} km with ${steadyKm} km steady-hard`, text: `${steadyKm + 3} km: 2 km easy, ${steadyKm} km steady-hard, 1 km easy`, blocks: [one(run(2, "easy"), run(steadyKm, "steady"), run(1, "easy"))] });
+    days.push({ type: "R", km: 0, title: "Rest", text: "Rest", blocks: [] });
+    days.push(lr2(longKm, w === weeks - 3 ? ". Your longest run. Practise your race-day drink" : ""));
+    days.push(w % 2 ? strengthA(taper) : { type: "E", km: easyKm, title: `${easyKm} km easy (optional)`, text: `${easyKm} km easy, optional`, blocks: [one(run(easyKm, "easy"))] });
+  }
+  const paces = pacesFromGoal(distKm, goalSecs);
+  return {
+    template: `generic-${label}`, name, start,
+    event: { name: label, date: addDays(start, days.length - 1), goal: goalSecs ? `${mss(goalSecs / 60)}`.replace(/^(\d+):(\d+)$/, (m, h, mm) => `${h}:${mm}`) : "" },
+    about,
+    paces: { ...paces, hold: band(goalSecs / distKm, 8, 12), all: "" },
+    rules: [
+      ["Most running is easy", "Easy days at a chatty pace"], ["One hard run at a time", "Never two hard days in a row"],
+      ["Missed a run?", "Skip it. Never double up"], ["Pain or bad sleep", "Back off or rest"], ["Build slowly", "Long runs grow a little each week"],
+    ],
+    types: T, videos: {}, days,
+  };
+}
+const hm = (s) => { const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60); return h ? `${h}:${String(m).padStart(2, "0")}` : `${m} min`; };
+export const fiveK = (o) => ({ ...generic({ distKm: 5, weeks: 8, longStart: 5, longPeak: 8, easyKm: 4, label: "5K", ...o }), event: { name: "5K", date: addDays(o.start, 8 * 7 - 1), goal: hm(o.goalSecs) } });
+export const tenK = (o) => ({ ...generic({ distKm: 10, weeks: 8, longStart: 7, longPeak: 13, easyKm: 5, label: "10K", ...o }), event: { name: "10K", date: addDays(o.start, 8 * 7 - 1), goal: hm(o.goalSecs) } });
+export const halfGeneric = (o) => ({ ...generic({ distKm: 21.1, weeks: 12, longStart: 10, longPeak: 19, easyKm: 6, label: "Half marathon", ...o }), event: { name: "Half marathon", date: addDays(o.start, 12 * 7 - 1), goal: hm(o.goalSecs) } });
+
+export const TEMPLATES = [
+  { id: "5k", name: "5K · 8 weeks", make: fiveK, goal: "30:00" },
+  { id: "10k", name: "10K · 8 weeks", make: tenK, goal: "1:00:00" },
+  { id: "half", name: "Half marathon · 12 weeks", make: halfGeneric, goal: "2:00:00" },
+  { id: "half-marathon", name: "Half marathon · 8 weeks · Arun's plan (sub-2:00)", make: halfMarathon },
+];
 
 export const ARUN_ABOUT = "41 years old. Finished a Hyrox men's doubles in 1:38. First half marathon, goal under 2:00.";
 

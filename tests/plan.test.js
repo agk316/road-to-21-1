@@ -50,3 +50,15 @@ test("video ids come from links or bare ids", () => {
   assert.equal(videoId("KN5vN3JskqI"), "KN5vN3JskqI");
   assert.equal(videoId("nope"), "");
 });
+
+import { TEMPLATES, pacesFromGoal } from "../src/templates.js";
+test("generic plans end on a Sunday race, with paces from the goal", () => {
+  for (const t of TEMPLATES.filter((x) => x.goal)) {
+    const p = t.make({ start: "2026-12-07", name: "x", about: "", goalSecs: 3600 });
+    const d = dates(p);
+    assert.equal(d.dow(d.last), "Sun", t.id);
+    assert.equal(dayOf(p, d.last).type, "X", t.id);
+    for (let i = 0; i <= d.last; i++) for (const s of flatten(p, dayOf(p, i))) assert.ok(s.t && !/NaN|undefined/.test(s.t), `${t.id} day ${i}: ${s.t}`);
+  }
+  assert.equal(pacesFromGoal(5, 1500).race, "4:57–5:03");
+});
