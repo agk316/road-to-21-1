@@ -10,7 +10,8 @@ import { coachText } from "./coachText.js";
 
 /* ---------- state ---------- */
 let P = null, D = null, TODAY = 1;
-let page = "today", logTab = "log", moreTab = "plans", authMode = "in";
+let page = "today", logTab = "log", moreTab = "plans", planTab = "week", authMode = "in";
+let stopDictate = null;
 let sel = 1, wk = 0, flash = "", resetArm = false, tick = null, delArm = "";
 let speakOn = pref("r211speak"), autoNext = localStorage.getItem("r211auto") !== "0";
 let run = null, hands = false, warned = -1, lastCur = -1;
@@ -26,6 +27,21 @@ const pill = (t) => { const [n, c] = typeOf(P, t); return `<span class="pill" st
 const say = (t, force) => { if (speakOn || hands || force) voice.say(t); };
 const on = (id, f) => { const e = $(id); if (e) e.onclick = f; };
 const now0 = () => { const n = new Date(); n.setHours(0, 0, 0, 0); return n; };
+
+const ACCENTS = { red: "#d8232a", blue: "#1e4bd8", green: "#1f7a4a", purple: "#6d3fc4", orange: "#c2410c" };
+function applyProfile() {
+  const pr = store.profile();
+  voice.rate = +pr.voiceRate || 1; voice.voiceName = pr.voiceName || "";
+  const c = ACCENTS[pr.accent] || "";
+  document.documentElement.style.setProperty("--red", c || "");
+  if (!c) document.documentElement.style.removeProperty("--red");
+  const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = c || ACCENTS.red;
+}
+function greeting() {
+  const n = store.profile().name; if (!n) return "";
+  const h = new Date().getHours();
+  return `${h < 12 ? "Morning" : h < 18 ? "Afternoon" : "Evening"}, ${esc(n)}`;
+}
 
 function setPlan() {
   P = store.plan;
@@ -150,18 +166,21 @@ function viewToday() {
   }).join("");
   const tot = Array.isArray(l.steps) && l.steps.length ? l.steps.reduce((a, b) => a + b.secs, 0) : 0;
   const status = l.done ? `<div class="last">Done ✓${l.km ? " · " + esc(l.km) + " km" : ""}${l.time ? " · " + esc(l.time) : tot ? " · " + hms(tot) : ""}${l.source === "watch" ? " · from watch" : ""}</div>` : "";
-  return `<div class="row sp"><button id="prev" aria-label="Previous day" class="sq">‹</button><div style="text-align:center"><b>${esc(D.nice(sel))}</b><div class="mute">Week ${w + 1} of ${D.weeks}</div></div><button id="next" aria-label="Next day" class="sq">›</button></div>
+  const g = sel === TODAY ? greeting() : "";
+  return `${g ? `<p class="greet">${g}. ${l.done ? "Today's session is done." : p.type === "R" ? "Rest day today." : "Here's today's session."}</p>` : ""}
+  <div class="row sp"><button id="prev" aria-label="Previous day" class="sq">‹</button><div style="text-align:center"><b>${esc(D.nice(sel))}</b><div class="mute">Week ${w + 1} of ${D.weeks}</div></div><button id="next" aria-label="Next day" class="sq">›</button></div>
   <div class="row sp">${pill(p.type)}${sel !== TODAY ? '<button id="today" class="sm">Back to today</button>' : ""}</div>
   <p class="title">${esc(p.title)}</p>
   ${p.note ? `<p class="mute" style="margin:0">${esc(p.note)}</p>` : ""}
-  ${blocksView(p)}
   ${status}
-  <label>Swap with another day this week<select id="pick">${opts}</select></label>
-  <div class="push"></div>
-  ${steps.length ? `<button class="row-btn" id="tSpeak" aria-pressed="${speakOn}">Read steps aloud: ${speakOn ? "On" : "Off"}</button>
-  <button class="p xl" id="gStart">${l.done ? "Do it again ▶" : "Start workout ▶"}</button>` : ""}
+  ${steps.length ? `<button class="p xl" id="gStart">${l.done ? "Do it again ▶" : "Start workout ▶"}</button>` : ""}
+  ${blocksView(p)}
   <div class="row"><button id="toLog" style="flex:2">${l.done ? "Edit log" : "Log it without guide"}</button>${L()[k] ? `<button id="reset" style="flex:1${resetArm ? ";border-color:var(--red);color:var(--red)" : ""}">${resetArm ? "Tap again to clear" : "Reset day"}</button>` : ""}</div>
-  ${flash ? `<p class="mute" style="margin:0">${esc(flash)}</p>` : ""}`;
+  ${flash ? `<p class="mute" style="margin:0">${esc(flash)}</p>` : ""}
+  <details class="opts"><summary>Options: swap day, read aloud</summary>
+    <label>Swap with another day this week<select id="pick">${opts}</select></label>
+    ${steps.length ? `<button class="row-btn" id="tSpeak" aria-pressed="${speakOn}">Read steps aloud during the workout: ${speakOn ? "On" : "Off"}</button>` : ""}
+  </details>`;
 }
 function viewWeek() {
   let pk = 0, lk = 0;
@@ -173,6 +192,48 @@ function viewWeek() {
   }).join("");
   return `<div class="row sp"><button id="wPrev" class="sq"${wk ? "" : " disabled"}>‹</button><div style="text-align:center"><b>Week ${wk + 1} of ${D.weeks}</b><div class="mute">${esc(D.nice(Math.max(1, wk * 7)))} – ${esc(D.nice(Math.min(D.last, wk * 7 + 6)))}</div></div><button id="wNext" class="sq"${wk < D.weeks - 1 ? "" : " disabled"}>›</button></div>
   <div class="list">${rows}</div><p class="mute push" style="margin:0">Planned ${Math.round(pk * 10) / 10} km · Logged ${Math.round(lk * 10) / 10} km. Tap a day to open it.</p>`;
+}
+// The whole plan, week by week, so you can study it.
+function phaseOf(w, kms) {
+  const peak = kms.indexOf(Math.max(...kms));
+  if (w === kms.length - 1) return ["Race week", "Short and sharp. Arrive fresh."];
+  if (w > peak) return ["Taper", "Less running so your legs recover before the race."];
+  if (w === peak) return ["Peak", "Your biggest week. The long run is at its longest."];
+  if (w === 0) return ["Start", "Settle in. Easy paces matter more than speed."];
+  return ["Build", "Distance goes up a little each week."];
+}
+function viewWhole() {
+  const kms = [], rows = [];
+  for (let w = 0; w < D.weeks; w++) {
+    let km = 0; const ds = [];
+    for (let j = 0; j < 7; j++) { const i = w * 7 + j; if (i < 1 || i > D.last) continue; const p = day(eff(i)); km += +p.km || 0; ds.push(i); }
+    kms.push(Math.round(km * 10) / 10); rows.push(ds);
+  }
+  const max = Math.max(...kms, 1), cw = Math.floor(TODAY / 7);
+  let total = 0, runs = 0; kms.forEach((k) => (total += k));
+  for (let i = 1; i <= D.last; i++) if (day(i).type !== "R") runs++;
+  const head = `<div class="card"><b>${esc(P.event?.name || P.name)}${P.event?.goal ? ` · goal ${esc(P.event.goal)}` : ""}</b>
+    <p class="mute" style="margin:6px 0 0">${D.weeks} weeks · ${esc(D.nice(1))} to ${esc(D.nice(D.last))} · ${Math.round(total)} km over ${runs} sessions. Tap a day to open it.</p></div>`;
+  return head + rows.map((ds, w) => {
+    const [ph, why] = phaseOf(w, kms);
+    let done = 0, due = 0;
+    const items = ds.map((i) => {
+      const p = day(eff(i)), l = L()[D.iso(i)];
+      if (p.type !== "R") due++; if (l && l.done) done++;
+      return `<button class="wday${i === TODAY ? " now" : ""}${l && l.done ? " done" : ""}" data-i="${i}"><span class="d">${D.dow(i)}</span>${pill(p.type)}<span class="t">${esc(p.title || "")}</span><span class="k">${p.km ? p.km + " km" : ""}${l && l.done ? " ✓" : ""}</span></button>`;
+    }).join("");
+    return `<details class="card wk${w === cw ? " cur" : ""}"${w === cw ? " open" : ""}><summary><div class="wh"><b>Week ${w + 1}</b><span class="ph">${ph}</span><span class="mute">${kms[w]} km${done ? ` · ${done}/${due} done` : ""}</span></div><div class="kbar"><i style="width:${(kms[w] / max) * 100}%"></i></div></summary>
+      <p class="mute" style="margin:8px 0">${why}</p><div class="wdays">${items}</div></details>`;
+  }).join("");
+}
+function viewPlanPage() {
+  const tabs = `<div class="seg">${[["week", "This week"], ["all", "Whole plan"], ["paces", "Paces"], ["how", "Rules"]].map(([a, b]) => `<button data-pt="${a}" aria-pressed="${planTab === a}">${b}</button>`).join("")}</div>`;
+  let b;
+  if (planTab === "all") b = viewWhole();
+  else if (planTab === "paces") b = `<div class="kt">${Object.entries(P.paces || {}).filter(([z, p]) => p && ZONES[z]).map(([z, p]) => `<div><span>${ZONES[z]}</span><span>${esc(p)} per km</span></div>`).join("")}</div>${P.event?.goal ? `<p class="mute" style="margin:0">Goal: ${esc(P.event.goal)}.</p>` : ""}`;
+  else if (planTab === "how") b = `<div class="kt">${(P.rules || []).map((x) => `<div><b style="font-weight:600">${esc(x[0])}</b><span style="text-align:right">${esc(x[1])}</span></div>`).join("")}</div>`;
+  else b = viewWeek();
+  return tabs + b;
 }
 function feedbackCard(k) {
   const l = L()[k] || {};
@@ -188,7 +249,7 @@ function viewLog() {
   if (logTab === "log") body = `${feedbackCard(k)}
     <div class="g3"><label>Km<input id="km" inputmode="decimal" value="${esc(l.km)}" placeholder="8.0"></label><label>Time<input id="time" value="${esc(l.time)}" placeholder="52:30"></label><label>Avg HR<input id="hr" inputmode="numeric" value="${esc(l.hr)}" placeholder="148"></label></div>
     <label>Effort (1 easy, 10 all-out)<span class="row"><input type="range" id="eff" min="1" max="10" value="${+l.effort || 5}" style="flex:1"><span class="eff" id="effV">${+l.effort || 5}</span></span></label>
-    <label>Notes<textarea id="notes" placeholder="How did it feel? Any pain? Sleep?">${esc(l.notes)}</textarea></label>
+    <div class="notes"><div class="row sp"><span class="lbl">Notes</span>${voice.canListen ? `<button class="sm" id="dict" aria-pressed="false">🎙 Dictate</button>` : ""}</div><textarea id="notes" aria-label="Notes" placeholder="How did it feel? Any pain? Sleep?">${esc(l.notes)}</textarea></div>
     <div class="row sp"><label class="chk"><input type="checkbox" id="done"${l.done ? " checked" : ""}> Done</label><span class="mute" id="pace"></span></div>
     <p class="mute" id="msg" style="margin:0">${esc(flash)}</p>
     ${store.settings.intervals_id ? '<button id="watch">Fill from watch</button>' : ""}
@@ -198,16 +259,27 @@ function viewLog() {
     : `<p class="mute">No splits yet. Use "Start workout" on the Today page and tap Done after each step.</p>`;
   return `<div class="row sp"><b>${esc(D.nice(sel))}</b>${pill(day(eff(sel)).type)}</div>${tabs}${body}`;
 }
-const MORE = [["plans", "Plans"], ["ex", "Exercises"], ["paces", "Paces"], ["how", "How I coach"], ["set", "⚙ Settings"]];
+const MORE = [["plans", "Plans"], ["me", "Profile"], ["ex", "Exercises"], ["set", "Settings"]];
 function viewMore() {
   const tabs = `<div class="seg wrap">${MORE.map(([a, b]) => `<button data-mt="${a}" aria-pressed="${moreTab === a}">${b}</button>`).join("")}</div>`;
   let b = "";
   if (moreTab === "plans") b = viewPlans();
   else if (moreTab === "ex") b = `<p class="mute" style="margin:0">Tap a video to play it here.</p><div class="vgrid">${Object.keys(EXERCISES).map((k) => { const e = exerciseFor(k, P); return `<div class="vthumb">${thumbInner(e.video, e.name)}</div>`; }).join("")}</div>`;
-  else if (moreTab === "paces") b = `<div class="kt">${Object.entries(P.paces || {}).filter(([z, p]) => p && ZONES[z]).map(([z, p]) => `<div><span>${ZONES[z]}</span><span>${esc(p)} per km</span></div>`).join("")}</div>${P.event?.goal ? `<p class="mute" style="margin:0">Goal: ${esc(P.event.goal)}.</p>` : ""}`;
-  else if (moreTab === "how") b = `<div class="kt">${(P.rules || []).map((x) => `<div><b style="font-weight:600">${esc(x[0])}</b><span style="text-align:right">${esc(x[1])}</span></div>`).join("")}</div>`;
+  else if (moreTab === "me") b = viewProfile();
   else b = viewSettings();
   return tabs + b;
+}
+function viewProfile() {
+  const pr = store.profile(), vs = voice.voices();
+  const style = pr.coachStyle || "direct", acc = pr.accent || "red";
+  return `<div class="card"><label>Your name<input id="prName" value="${esc(pr.name || "")}" placeholder="Shown on Today, used by the coach" autocomplete="given-name"></label></div>
+  <div class="card"><b>Coach style</b><div class="seg" style="margin-top:8px">${[["direct", "Straight talk"], ["encouraging", "Encouraging"], ["detailed", "Detailed"]].map(([a, b]) => `<button data-cs="${a}" aria-pressed="${style === a}">${b}</button>`).join("")}</div></div>
+  <div class="card"><b>Voice in workouts</b>
+    ${vs.length ? `<label style="margin-top:8px">Voice<select id="prVoice"><option value="">Phone default</option>${vs.map((v) => `<option${v.name === pr.voiceName ? " selected" : ""}>${esc(v.name)}</option>`).join("")}</select></label>` : ""}
+    <label style="margin-top:8px">Speed<span class="row"><input type="range" id="prRate" min="0.7" max="1.4" step="0.1" value="${+pr.voiceRate || 1}" style="flex:1"><span class="eff" id="prRateV">${(+pr.voiceRate || 1).toFixed(1)}×</span></span></label>
+    <button id="prTest" class="sm" style="margin-top:6px">Test voice</button></div>
+  <div class="card"><b>Colour</b><div class="sw-row" style="margin-top:8px">${Object.entries(ACCENTS).map(([k, c]) => `<button class="swatch" data-acc="${k}" aria-pressed="${acc === k}" aria-label="${k}" style="background:${c}"></button>`).join("")}</div></div>
+  <p class="mute" id="prMsg" style="margin:0">${esc(flash) || "Saved to your account, so it follows you to any device."}</p>`;
 }
 function viewPlans() {
   return `<div class="list">${store.plans.map((p) => `<div class="card prow${p.id === P.id ? " sel" : ""}"><div><b>${esc(p.name)}</b><div class="mute">${esc(p.data.start)} → ${esc(p.data.event?.date || "")}</div></div>
@@ -266,6 +338,7 @@ let newTpl = "";
 let screen = "app"; // auth | newplan | app | error
 function render() {
   clearInterval(tick);
+  if (stopDictate) { stopDictate(); stopDictate = null; }
   const nav = $("nav");
   document.body.classList.toggle("locked", !!(run && hands));
   if (screen !== "app") {
@@ -279,7 +352,7 @@ function render() {
   let v;
   if (active && (hands || page === "today")) v = viewGuide(hands);
   else if (page === "today") v = viewToday();
-  else if (page === "week") v = viewWeek();
+  else if (page === "week") v = viewPlanPage();
   else if (page === "log") v = viewLog();
   else if (page === "progress") v = chartsView(P, L());
   else v = viewMore();
@@ -327,6 +400,7 @@ function bind() {
   document.querySelectorAll("[data-i]").forEach((b) => (b.onclick = () => { sel = +b.dataset.i; page = "today"; render(); }));
   document.querySelectorAll("[data-retry]").forEach((b) => (b.onclick = () => autoCoach(b.dataset.retry)));
   document.querySelectorAll("[data-lt]").forEach((b) => (b.onclick = () => { logTab = b.dataset.lt; render(); }));
+  document.querySelectorAll("[data-pt]").forEach((b) => (b.onclick = () => { planTab = b.dataset.pt; render(); }));
   document.querySelectorAll("[data-mt]").forEach((b) => (b.onclick = () => { moreTab = b.dataset.mt; flash = ""; delArm = ""; render(); }));
   if (page === "progress") bindTips($("main"));
   bindVideos();
@@ -390,6 +464,22 @@ function bind() {
     render(); autoCoach(k);
   });
   on("watch", fillFromWatch);
+  on("dict", () => {
+    const b = $("dict"), ta = $("notes");
+    if (stopDictate) { stopDictate(); return; }
+    const done = (err) => { stopDictate = null; const x = $("dict"); if (x) { x.textContent = "🎙 Dictate"; x.setAttribute("aria-pressed", "false"); } if (err && err !== "aborted" && err !== "no-speech") { const m = $("msg"); if (m) m.textContent = err === "not-allowed" ? "Allow the microphone to dictate." : "Dictation stopped."; } };
+    stopDictate = voice.dictate((t) => { const x = $("notes"); if (!x || !t) return; const v = x.value.trim(); x.value = (v ? v + (/[.!?]$/.test(v) ? " " : ". ") : "") + t.charAt(0).toUpperCase() + t.slice(1); }, done);
+    if (stopDictate) { b.textContent = "■ Stop"; b.setAttribute("aria-pressed", "true"); ta.focus(); }
+  });
+
+  // profile
+  const prSave = async (patch, msg) => { try { await store.saveProfile(patch); applyProfile(); flash = msg || "Saved."; } catch (e) { flash = "Couldn't save: " + (e.message || e); } render(); };
+  const pn = $("prName"); if (pn) pn.onchange = () => prSave({ name: pn.value.trim().slice(0, 40) });
+  document.querySelectorAll("[data-cs]").forEach((b) => (b.onclick = () => prSave({ coachStyle: b.dataset.cs })));
+  document.querySelectorAll("[data-acc]").forEach((b) => (b.onclick = () => prSave({ accent: b.dataset.acc })));
+  const pv = $("prVoice"); if (pv) pv.onchange = () => prSave({ voiceName: pv.value });
+  const prr = $("prRate"); if (prr) { prr.oninput = () => ($("prRateV").textContent = (+prr.value).toFixed(1) + "×"); prr.onchange = () => prSave({ voiceRate: +prr.value }); }
+  on("prTest", () => voice.say("Run 800 metres, fast, 4:50 to 5:00 per km."));
 
   // plans
   document.querySelectorAll("[data-use]").forEach((b) => (b.onclick = async () => { await store.usePlan(b.dataset.use); run = null; keepRun(); setPlan(); flash = ""; page = "today"; render(); }));
@@ -498,12 +588,13 @@ async function afterSignIn() {
   try { await store.loadPlans(); } catch (e) { store.error = "Couldn't load your plans: " + (e.message || e); screen = "error"; loadingPlans = false; render(); return; }
   loadingPlans = false;
   if (!store.plan) { screen = "newplan"; render(); return; }
-  setPlan(); screen = "app"; flash = ""; render(); autoSync(false);
+  applyProfile(); setPlan(); screen = "app"; flash = ""; render(); autoSync(false);
 }
 $("nav").onclick = (e) => {
   const b = e.target.closest("[data-p]"); if (!b) return;
   page = b.dataset.p; if (page === "week") wk = Math.floor(sel / 7); flash = ""; delArm = ""; render();
 };
+try { speechSynthesis.onvoiceschanged = () => { if (page === "more" && moreTab === "me") render(); }; } catch (e) {}
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && hands) voice.keepAwake(true); });
 
 (async () => {

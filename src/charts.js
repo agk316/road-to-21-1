@@ -67,14 +67,15 @@ export function lineChart({ title, label, points, get, fmt, cls, band, invert, l
   if (pts.length < 1) return `<figure class="chart"><figcaption><b>${title}</b></figcaption><p class="mute">No data yet. Log a few runs with ${label}.</p></figure>`;
   const vals = pts.map(get).concat(band ? band : []);
   let lo = Math.min(...vals), hi = Math.max(...vals);
-  const pad = (hi - lo) * 0.15 || hi * 0.05 || 1;
-  lo -= pad; hi += pad;
+  // Round steps (like 0:15 or 5 bpm) so the axis reads cleanly.
+  const span = Math.max(hi - lo, 1), step = [1, 2, 5, 10, 15, 20, 30, 60, 120, 300].find((s) => span / s <= 4) || 600;
+  lo = Math.floor((lo - step * 0.3) / step) * step; hi = Math.ceil((hi + step * 0.3) / step) * step;
   const x = (i) => PL + ((W - PL - PR) * (i - 1)) / Math.max(1, last - 1);
   // invert: faster pace (smaller number) is drawn higher.
   const y = (v) => PT + (H - PT - PB) * (invert ? (v - lo) / (hi - lo) : 1 - (v - lo) / (hi - lo));
   let grid = "";
-  for (let t = 0; t <= 3; t++) {
-    const v = lo + ((hi - lo) * t) / 3, yy = y(v);
+  for (let v = lo; v <= hi + 1e-9; v += step) {
+    const yy = y(v);
     grid += `<line x1="${PL}" x2="${W - PR}" y1="${yy}" y2="${yy}" class="grid"/><text x="${PL - 6}" y="${yy + 4}" class="tick" text-anchor="end">${fmt(v)}</text>`;
   }
   for (let w = 0; w < Math.ceil((last + 1) / 7); w++) grid += `<text x="${x(Math.max(1, w * 7 + 3))}" y="${H - 8}" class="tick" text-anchor="middle">W${w + 1}</text>`;

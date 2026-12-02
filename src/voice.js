@@ -14,6 +14,9 @@ export const voice = {
   _lastHit: 0,
   _wake: null,
   _audio: null,
+  rate: 1, // speaking speed, from the profile
+  voiceName: "", // a voice picked in the profile; empty = phone default
+  voices() { try { return speechSynthesis.getVoices().filter((v) => /^en/i.test(v.lang)); } catch (e) { return []; } },
 
   say(text) {
     if (!this.canSpeak) return;
@@ -22,6 +25,9 @@ export const voice = {
       speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(t);
       u.lang = "en-GB";
+      u.rate = this.rate || 1;
+      const v = this.voiceName && this.voices().find((x) => x.name === this.voiceName);
+      if (v) { u.voice = v; u.lang = v.lang; }
       u.onstart = () => { this.speaking = true; };
       u.onend = u.onerror = () => { setTimeout(() => { this.speaking = false; }, 400); };
       speechSynthesis.speak(u);
@@ -74,6 +80,20 @@ export const voice = {
     this._want = false;
     try { this._rec && this._rec.abort(); } catch (e) {}
     this.listening = false;
+  },
+
+  // Dictation: speech to text for notes. Calls onText(finalText) for each finished phrase.
+  dictate(onText, onEnd) {
+    if (!SR) return null;
+    const r = new SR();
+    r.lang = navigator.language || "en-GB";
+    r.continuous = true;
+    r.interimResults = false;
+    r.onresult = (e) => { for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) onText(e.results[i][0].transcript.trim()); };
+    r.onend = () => onEnd && onEnd();
+    r.onerror = (e) => { if (onEnd) onEnd(e.error); };
+    try { r.start(); } catch (e) { return null; }
+    return () => { try { r.stop(); } catch (e) {} };
   },
 
   async keepAwake(on) {

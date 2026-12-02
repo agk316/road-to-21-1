@@ -173,3 +173,34 @@ body.locked .app { grid-template-rows: minmax(0, 1fr) }
 .unlock.hold::after { content: ""; position: absolute; inset: 0; background: rgba(255, 255, 255, .18); transform-origin: left; animation: fill 2s linear forwards }
 @keyframes fill { from { transform: scaleX(0) } to { transform: scaleX(1) } }
 nav[hidden] { display: none }
+
+/* greeting, today options */
+.greet { margin: 0; font-weight: 600; font-size: 15px; color: var(--mute) }
+details.opts { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px }
+details.opts[open] { display: grid; gap: 10px }
+details.opts summary { font-size: 14px; color: var(--mute) }
+/* notes with dictation */
+.notes { display: grid; gap: 4px }
+.notes .lbl { font-size: 14px; font-weight: 600 }
+.notes .sm[aria-pressed=true] { background: var(--red); color: #fff; border-color: var(--red) }
+/* whole plan */
+details.wk summary { list-style: none; display: grid; gap: 6px }
+details.wk summary::-webkit-details-marker { display: none }
+details.wk.cur { border: 2px solid var(--ink) }
+.wh { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap }
+.wh b { font: 800 16px Archivo, sans-serif }
+.wh .ph { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--red) }
+.wh .mute { margin-left: auto }
+.kbar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden }
+.kbar i { display: block; height: 100%; background: var(--c-plan); border-radius: 3px }
+.wdays { display: grid; gap: 4px }
+.wday { display: grid; grid-template-columns: 34px auto minmax(0, 1fr) auto; gap: 8px; align-items: center; text-align: left; min-height: 44px; padding: 6px 10px; font-weight: 400; justify-content: stretch; background: var(--bg) }
+.wday .d { font: 800 13px Archivo, sans-serif }
+.wday .t { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.wday .k { font-size: 13px; color: var(--mute); white-space: nowrap }
+.wday.now { border: 2px solid var(--ink) }
+.wday.done { background: var(--panel) }
+/* profile */
+.sw-row { display: flex; gap: 10px; flex-wrap: wrap }
+.swatch { width: 44px; height: 44px; min-height: 44px; padding: 0; border-radius: 50%; border: 3px solid transparent }
+.swatch[aria-pressed=true] { border-color: var(--ink); box-shadow: inset 0 0 0 3px var(--bg) }

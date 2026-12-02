@@ -113,7 +113,17 @@ export const store = {
   coachUrl() { return this.settings.coach_token && this.plan ? `${location.origin}/api/coach?t=${this.settings.coach_token}&plan=${this.plan.id}` : ""; },
 
   watchRuns(oldest, newest) { return this.api(`/api/sync?oldest=${oldest}&newest=${newest}`); },
-  askCoach(date) { return this.api("/api/ask", { method: "POST", body: JSON.stringify({ planId: this.plan.id, date }) }); },
+  askCoach(date) { const p = this.profile(); return this.api("/api/ask", { method: "POST", body: JSON.stringify({ planId: this.plan.id, date, style: p.coachStyle || "", name: p.name || "" }) }); },
+
+  // Personal settings live on the account (Supabase user metadata), so they follow you to any device.
+  profile() { return (this.user && this.user.user_metadata && this.user.user_metadata.profile) || {}; },
+  async saveProfile(patch) {
+    const profile = { ...this.profile(), ...patch };
+    const { data, error } = await sb.auth.updateUser({ data: { profile } });
+    if (error) throw error;
+    this.user = data.user;
+    return profile;
+  },
 
   exportJSON() { return JSON.stringify({ plan: this.plan, logs: this.logs }, null, 2); },
   async importLogs(obj) {
