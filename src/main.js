@@ -10,8 +10,8 @@ import { coachText } from "./coachText.js";
 
 /* ---------- state ---------- */
 let P = null, D = null, TODAY = 1;
-let page = "today", logTab = "log", moreTab = "plans", planTab = "week", authMode = "in";
-let stopDictate = null;
+let page = "today", moreTab = "plans", planTab = "week", authMode = "in";
+let stopDictate = null, logOpen = false, optsOpen = false;
 let sel = 1, wk = 0, flash = "", resetArm = false, tick = null, delArm = "";
 let speakOn = pref("r211speak"), autoNext = localStorage.getItem("r211auto") !== "0";
 let run = null, hands = false, warned = -1, lastCur = -1;
@@ -164,23 +164,41 @@ function viewToday() {
     const q = day(i), off = doneSlots.has(i) && i !== cur;
     return `<option value="${i}"${i === cur ? " selected" : ""}${off ? " disabled" : ""}>${D.dow(i)}'s plan: ${esc(typeOf(P, q.type)[0])}${q.km ? " · " + q.km + " km" : ""}${off ? " (done)" : ""}</option>`;
   }).join("");
-  const tot = Array.isArray(l.steps) && l.steps.length ? l.steps.reduce((a, b) => a + b.secs, 0) : 0;
-  const status = l.done ? `<div class="last">Done ✓${l.km ? " · " + esc(l.km) + " km" : ""}${l.time ? " · " + esc(l.time) : tot ? " · " + hms(tot) : ""}${l.source === "watch" ? " · from watch" : ""}</div>` : "";
   const g = sel === TODAY ? greeting() : "";
-  return `${g ? `<p class="greet">${g}. ${l.done ? "Today's session is done." : p.type === "R" ? "Rest day today." : "Here's today's session."}</p>` : ""}
+  const done = !!l.done, future = D.dt(sel) > now0();
+  const open = logOpen || (!done && !steps.length && p.type !== "R" && !future);
+  const top = `${g ? `<p class="greet">${g}. ${done ? "Today's session is done." : p.type === "R" ? "Rest day today." : "Here's today's session."}</p>` : ""}
   <div class="row sp"><button id="prev" aria-label="Previous day" class="sq">‹</button><div style="text-align:center"><b>${esc(D.nice(sel))}</b><div class="mute">Week ${w + 1} of ${D.weeks}</div></div><button id="next" aria-label="Next day" class="sq">›</button></div>
   <div class="row sp">${pill(p.type)}${sel !== TODAY ? '<button id="today" class="sm">Back to today</button>' : ""}</div>
-  <p class="title">${esc(p.title)}</p>
-  ${p.note ? `<p class="mute" style="margin:0">${esc(p.note)}</p>` : ""}
-  ${status}
-  ${steps.length ? `<button class="p xl" id="gStart">${l.done ? "Do it again ▶" : "Start workout ▶"}</button>` : ""}
-  ${blocksView(p)}
-  <div class="row"><button id="toLog" style="flex:2">${l.done ? "Edit log" : "Log it without guide"}</button>${L()[k] ? `<button id="reset" style="flex:1${resetArm ? ";border-color:var(--red);color:var(--red)" : ""}">${resetArm ? "Tap again to clear" : "Reset day"}</button>` : ""}</div>
-  ${flash ? `<p class="mute" style="margin:0">${esc(flash)}</p>` : ""}
-  <details class="opts"><summary>Options: swap day, read aloud</summary>
+  <p class="title">${esc(p.title)}</p>`;
+  const options = `<details class="opts" id="opts"${optsOpen ? " open" : ""}><summary>Options: swap day, read aloud${L()[k] ? ", reset" : ""}</summary>
     <label>Swap with another day this week<select id="pick">${opts}</select></label>
     ${steps.length ? `<button class="row-btn" id="tSpeak" aria-pressed="${speakOn}">Read steps aloud during the workout: ${speakOn ? "On" : "Off"}</button>` : ""}
+    ${L()[k] ? `<button id="reset" class="row-btn"${resetArm ? ' style="border-color:var(--red);color:var(--red)"' : ""}>${resetArm ? "Tap again to clear this day" : "Reset this day"}</button>` : ""}
   </details>`;
+  if (done) {
+    // After the session: result first, then the coach, then the plan for reference.
+    return `${top}${resultCard(l)}${feedbackCard(k)}
+    <details class="card logbox"${open ? " open" : ""} id="logbox"><summary>Edit your log</summary>${logForm(k, l)}</details>
+    ${p.note || steps.length ? `<details class="card"><summary>The plan for this session</summary>${p.note ? `<p class="mute">${esc(p.note)}</p>` : ""}${blocksView(p)}</details>` : ""}
+    ${steps.length ? `<button id="gStart">Do it again ▶</button>` : ""}
+    ${flash && !open ? `<p class="mute" style="margin:0">${esc(flash)}</p>` : ""}${options}`;
+  }
+  return `${top}
+  ${p.note ? `<p class="mute" style="margin:0">${esc(p.note)}</p>` : ""}
+  ${steps.length && !future ? `<button class="p xl" id="gStart">Start workout ▶</button>` : ""}
+  ${blocksView(p)}
+  ${feedbackCard(k)}
+  ${p.type === "R" && !open ? "" : future ? `<p class="mute" style="margin:0">You can start or log this on the day.</p>` : `<details class="card logbox"${open ? " open" : ""} id="logbox"><summary>${steps.length ? "Did it without the guide? Log it here" : "Log this session"}</summary>${logForm(k, l)}</details>`}
+  ${flash && !open ? `<p class="mute" style="margin:0">${esc(flash)}</p>` : ""}${options}`;
+}
+function resultCard(l) {
+  const s = secs(l.time), km = parseFloat(l.km), st = Array.isArray(l.steps) ? l.steps : [];
+  const tile = (a, b) => (b ? `<div><span>${a}</span><b>${esc(b)}</b></div>` : "");
+  return `<div class="card res"><div class="row sp"><b>Done ✓</b>${l.source === "watch" ? '<span class="mute">from watch</span>' : ""}</div>
+    <div class="rtiles">${tile("Km", l.km)}${tile("Time", l.time)}${tile("Pace /km", km > 0 && s > 0 ? fmtP(s / km) : "")}${tile("HR", l.hr)}${tile("Effort", l.effort ? l.effort + "/10" : "")}</div>
+    ${l.notes ? `<p class="rnote">“${esc(l.notes)}”</p>` : ""}
+    ${st.length ? `<details><summary>Splits (${st.length} steps)</summary>${st.map((x) => `<div class="split"><span>${esc(x.t)}</span><span>${hms(x.secs)}${x.d ? " · " + fmtP(x.secs / x.d) + "/km" : ""}</span></div>`).join("")}<p class="mute" style="margin:6px 0 0">Total ${hms(st.reduce((a, b) => a + b.secs, 0))}</p></details>` : ""}</div>`;
 }
 function viewWeek() {
   let pk = 0, lk = 0;
@@ -242,22 +260,14 @@ function feedbackCard(k) {
   if (l.coachError) return `<div class="fb"><b>Coach</b>\n${esc(l.coachError)}\n<button class="btn" data-retry="${k}">Try again</button></div>`;
   return "";
 }
-function viewLog() {
-  const k = D.iso(sel), l = L()[k] || {}, st = Array.isArray(l.steps) ? l.steps : [];
-  const tabs = `<div class="seg">${[["log", "Log"], ["splits", "Splits"]].map(([a, b]) => `<button data-lt="${a}" aria-pressed="${logTab === a}">${b}</button>`).join("")}</div>`;
-  let body = "";
-  if (logTab === "log") body = `${feedbackCard(k)}
-    <div class="g3"><label>Km<input id="km" inputmode="decimal" value="${esc(l.km)}" placeholder="8.0"></label><label>Time<input id="time" value="${esc(l.time)}" placeholder="52:30"></label><label>Avg HR<input id="hr" inputmode="numeric" value="${esc(l.hr)}" placeholder="148"></label></div>
+function logForm(k, l) {
+  return `<div class="lform"><div class="g3"><label>Km<input id="km" inputmode="decimal" value="${esc(l.km)}" placeholder="8.0"></label><label>Time<input id="time" value="${esc(l.time)}" placeholder="52:30"></label><label>Avg HR<input id="hr" inputmode="numeric" value="${esc(l.hr)}" placeholder="148"></label></div>
     <label>Effort (1 easy, 10 all-out)<span class="row"><input type="range" id="eff" min="1" max="10" value="${+l.effort || 5}" style="flex:1"><span class="eff" id="effV">${+l.effort || 5}</span></span></label>
     <div class="notes"><div class="row sp"><span class="lbl">Notes</span>${voice.canListen ? `<button class="sm" id="dict" aria-pressed="false">🎙 Dictate</button>` : ""}</div><textarea id="notes" aria-label="Notes" placeholder="How did it feel? Any pain? Sleep?">${esc(l.notes)}</textarea></div>
-    <div class="row sp"><label class="chk"><input type="checkbox" id="done"${l.done ? " checked" : ""}> Done</label><span class="mute" id="pace"></span></div>
-    <p class="mute" id="msg" style="margin:0">${esc(flash)}</p>
+    <div class="row sp"><label class="chk"><input type="checkbox" id="done"${l.done || !l.date ? " checked" : ""}> Done</label><span class="mute" id="pace"></span></div>
+    <p class="mute" id="msg" style="margin:0">${logOpen ? esc(flash) : ""}</p>
     ${store.settings.intervals_id ? '<button id="watch">Fill from watch</button>' : ""}
-    <button class="p xl" id="save">Save${store.coachOn ? " and ask coach" : ""}</button>`;
-  else body = st.length
-    ? `<div>${st.map((x) => `<div class="split"><span>${esc(x.t)}</span><span>${hms(x.secs)}${x.d ? " · " + fmtP(x.secs / x.d) + "/km" : ""}</span></div>`).join("")}</div><p class="mute" style="margin:0">Total ${hms(st.reduce((a, b) => a + b.secs, 0))}</p>`
-    : `<p class="mute">No splits yet. Use "Start workout" on the Today page and tap Done after each step.</p>`;
-  return `<div class="row sp"><b>${esc(D.nice(sel))}</b>${pill(day(eff(sel)).type)}</div>${tabs}${body}`;
+    <button class="p xl" id="save">Save${store.coachOn ? " and ask coach" : ""}</button></div>`;
 }
 const MORE = [["plans", "Plans"], ["me", "Profile"], ["ex", "Exercises"], ["set", "Settings"]];
 function viewMore() {
@@ -353,13 +363,12 @@ function render() {
   if (active && (hands || page === "today")) v = viewGuide(hands);
   else if (page === "today") v = viewToday();
   else if (page === "week") v = viewPlanPage();
-  else if (page === "log") v = viewLog();
   else if (page === "progress") v = chartsView(P, L());
   else v = viewMore();
   $("main").innerHTML = `<div class="page${active && (hands || page === "today") ? " guide" : ""}">${v}</div>`;
   bind();
 }
-function go(i) { sel = Math.max(1, Math.min(D.last, i)); wk = Math.floor(sel / 7); flash = ""; resetArm = false; render(); }
+function go(i) { sel = Math.max(1, Math.min(D.last, i)); wk = Math.floor(sel / 7); flash = ""; resetArm = false; logOpen = false; optsOpen = false; render(); }
 
 function bindAuth() {
   const msg = (t) => { const m = $("aMsg") || $("nMsg"); if (m) m.textContent = t; };
@@ -395,11 +404,11 @@ function bindAuth() {
 
 function bind() {
   on("prev", () => go(sel - 1)); on("next", () => go(sel + 1)); on("today", () => go(TODAY));
-  on("toLog", () => { page = "log"; logTab = "log"; flash = ""; render(); });
+  const lb = $("logbox"); if (lb) lb.ontoggle = () => { logOpen = lb.open; };
+  const op = $("opts"); if (op) op.ontoggle = () => { optsOpen = op.open; };
   on("wPrev", () => { wk--; render(); }); on("wNext", () => { wk++; render(); });
-  document.querySelectorAll("[data-i]").forEach((b) => (b.onclick = () => { sel = +b.dataset.i; page = "today"; render(); }));
+  document.querySelectorAll("[data-i]").forEach((b) => (b.onclick = () => { sel = +b.dataset.i; page = "today"; logOpen = false; flash = ""; render(); }));
   document.querySelectorAll("[data-retry]").forEach((b) => (b.onclick = () => autoCoach(b.dataset.retry)));
-  document.querySelectorAll("[data-lt]").forEach((b) => (b.onclick = () => { logTab = b.dataset.lt; render(); }));
   document.querySelectorAll("[data-pt]").forEach((b) => (b.onclick = () => { planTab = b.dataset.pt; render(); }));
   document.querySelectorAll("[data-mt]").forEach((b) => (b.onclick = () => { moreTab = b.dataset.mt; flash = ""; delArm = ""; render(); }));
   if (page === "progress") bindTips($("main"));
@@ -460,7 +469,7 @@ function bind() {
     const k = D.iso(sel), prev = L()[k] || {}, e = eff(sel);
     const obj = { ...prev, date: k, slot: e, session: day(e).text, type: typeOf(P, day(e).type)[0], km: $("km").value.trim(), time: $("time").value.trim(), hr: $("hr").value.trim(), effort: +$("eff").value, notes: $("notes").value.trim(), done: $("done").checked || !!$("km").value.trim(), updatedAt: new Date().toISOString() };
     $("msg").textContent = "Saving…";
-    try { await store.put(k, obj); flash = "Saved."; } catch (x) { flash = "Couldn't save. Check your connection and try again."; render(); return; }
+    try { await store.put(k, obj); flash = "Saved."; logOpen = false; } catch (x) { flash = "Couldn't save. Check your connection and try again."; render(); return; }
     render(); autoCoach(k);
   });
   on("watch", fillFromWatch);
@@ -515,14 +524,14 @@ async function finish(steps) {
   try { await store.put(k, { ...prev, date: k, slot: e, session: pl.text, type: typeOf(P, pl.type)[0], steps: out, time: prev.time || hms(tot), km: prev.km || (pl.km ? String(pl.km) : ""), done: true, updatedAt: new Date().toISOString() }); }
   catch (x) { flash = "Couldn't save the workout. Check your connection."; }
   flash = flash || "Workout saved: " + hms(tot) + ". Add heart rate and effort, then Save.";
-  page = "log"; logTab = "log"; render();
+  page = "today"; logOpen = true; render();
   autoCoach(k);
 }
 
 // Sends the log to the coach and shows the reply on the Log screen.
 async function autoCoach(k) {
   if (!store.coachOn || coachBusy[k]) return;
-  coachBusy[k] = true; if (page === "log") render();
+  coachBusy[k] = true; if (page === "today" && !run) render();
   try {
     const { text } = await store.askCoach(k);
     const l = { ...(L()[k] || {}), feedback: text, updatedAt: new Date().toISOString() }; delete l.coachError;
@@ -531,7 +540,7 @@ async function autoCoach(k) {
     store.logs[k] = { ...(L()[k] || {}), coachError: /busy/.test(e.message) ? e.message : e.status === 429 ? "The coach has used today's free limit. Try again tomorrow." : "Couldn't reach the coach: " + e.message };
   }
   coachBusy[k] = false;
-  if (page === "log" && !run) { const a = document.activeElement; if (!(a && /INPUT|TEXTAREA/.test(a.tagName))) render(); else { const f = document.querySelector(".fb"); if (f) { f.outerHTML = feedbackCard(k); const b = document.querySelector("[data-retry]"); if (b) b.onclick = () => autoCoach(k); } } }
+  if (page === "today" && !run) { const a = document.activeElement; if (!(a && /INPUT|TEXTAREA/.test(a.tagName))) render(); else { const f = document.querySelector(".fb"); if (f) { f.outerHTML = feedbackCard(k); const b = document.querySelector("[data-retry]"); if (b) b.onclick = () => autoCoach(k); } } }
 }
 
 /* ---------- watch sync ---------- */
