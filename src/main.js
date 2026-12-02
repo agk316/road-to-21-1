@@ -39,7 +39,7 @@ function setPlan() {
 
 function header() {
   const h = $("hdr");
-  if (!P) { h.innerHTML = `<h1>Road to 21.1</h1>`; return; }
+  if (!P) { h.innerHTML = `<h1>Running Coach</h1>`; return; }
   const d = Math.round((D.dt(D.last) - now0()) / 864e5);
   const big = d > 0 ? d : d === 0 ? "Today" : "Done", cap = d > 1 ? "days to go" : d === 1 ? "day to go" : d === 0 ? "Go get it" : "well run";
   h.innerHTML = `<h1>${esc(P.name)}</h1><div class="dd"><b>${big}</b><span>${cap}</span></div>`;

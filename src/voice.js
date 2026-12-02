@@ -97,13 +97,13 @@ export const voice = {
       const next = () => { this._hit("next"); this._audio.play().catch(() => {}); };
       for (const a of ["play", "pause", "nexttrack"]) { try { navigator.mediaSession.setActionHandler(a, next); } catch (e) {} }
       try { navigator.mediaSession.setActionHandler("previoustrack", () => this._hit("back")); } catch (e) {}
-      try { navigator.mediaSession.metadata = new MediaMetadata({ title: "Road to 21.1", artist: "Workout" }); } catch (e) {}
+      try { navigator.mediaSession.metadata = new MediaMetadata({ title: "Running Coach", artist: "Workout" }); } catch (e) {}
     } else {
       if (this._audio) this._audio.pause();
       for (const a of ["play", "pause", "nexttrack", "previoustrack"]) { try { navigator.mediaSession.setActionHandler(a, null); } catch (e) {} }
     }
   },
-  setTitle(t) { try { navigator.mediaSession.metadata = new MediaMetadata({ title: t, artist: "Road to 21.1" }); } catch (e) {} },
+  setTitle(t) { try { navigator.mediaSession.metadata = new MediaMetadata({ title: t, artist: "Running Coach" }); } catch (e) {} },
 };
 
 // One second of near-silence as a WAV data URL. Fully silent audio can be ignored by some phones.

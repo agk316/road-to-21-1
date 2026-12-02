@@ -1,4 +1,4 @@
-# Road to 21.1
+# Running Coach
 
 Running training app for several people. Each person signs in and can keep several training plans. Guided workouts with a hands-free voice mode, logs, progress charts, exercise demo videos, watch sync from intervals.icu, and an in-app coach.
 
