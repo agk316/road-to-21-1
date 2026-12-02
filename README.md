@@ -1,6 +1,6 @@
 # Road to 21.1
 
-Half marathon training app: the 8-week plan to 24 Jan 2027, guided workouts with a hands-free voice mode, logs, progress charts, watch sync from intervals.icu, and a coach link for Claude.
+Running training app for several people. Each person signs in and can keep several training plans. Guided workouts with a hands-free voice mode, logs, progress charts, exercise demo videos, watch sync from intervals.icu, and an in-app coach.
 
 Plain HTML, CSS and JavaScript, built with Vite. The server parts are three small Vercel functions in `api/`.
 
@@ -14,30 +14,31 @@ npm test        # unit tests
 
 ## Free setup (one time)
 
-1. **Supabase** (stores logs): create a free project at supabase.com. Open SQL Editor, paste `supabase/schema.sql`, press Run. From Project Settings → API, copy the Project URL and the `service_role` key.
-2. **intervals.icu** (watch runs): Settings → Developer Settings. Copy your Athlete ID and API key.
-3. **Vercel** (hosting): sign in with GitHub at vercel.com, Add New → Project → import `road-to-21-1`, keep the defaults. Before deploying, add these Environment Variables:
+1. **Supabase** (accounts and data): create a free project at supabase.com. Open SQL Editor, paste `supabase/schema.sql`, press Run.
+   - Project Settings → API Keys: copy the Project URL, the **publishable** (or legacy **anon**) key, and the **secret** (or legacy **service_role**) key.
+   - Authentication → URL Configuration: set **Site URL** to your Vercel link, so sign-up emails link back to the app.
+2. **Vercel** (hosting): import the repo and add these Environment Variables, then redeploy:
 
 | Name | Value |
 |---|---|
-| `APP_KEY` | Any long password you make up. You type it once into the app. |
-| `COACH_TOKEN` | Another long random string. It goes in your coach link. |
-| `SUPABASE_URL` | From step 1 |
-| `SUPABASE_SERVICE_KEY` | The `service_role` key from step 1 |
-| `INTERVALS_ATHLETE_ID` | From step 2, like `i12345` |
-| `INTERVALS_API_KEY` | From step 2 |
-| `GEMINI_API_KEY` | Free key from aistudio.google.com/apikey, for "Ask coach" |
+| `SUPABASE_URL` | Project URL from step 1 |
+| `SUPABASE_ANON_KEY` | Publishable / anon key (safe in the browser) |
+| `SUPABASE_SERVICE_KEY` | Secret / service_role key (server only) |
+| `GEMINI_API_KEY` | Free key from aistudio.google.com/apikey, for the in-app coach |
 | `GEMINI_MODEL` | Optional. Defaults to `gemini-flash-latest` |
 
-4. Open the Vercel link on your phone. More → Settings → paste your `APP_KEY` → Save key.
+3. Open the app, create an account, and create a plan. Each person adds their own intervals.icu keys in More → Settings if they want watch sync.
 
-To reset the coach link, change `COACH_TOKEN` in Vercel and redeploy.
+The coach link (More → Settings) is private to each person. Anyone with the link can read that person's log, so share it only with Claude.
 
 ## Where things are
 
-- `src/plan.js`: the plan, paces and exercises
+- `src/templates.js`: plan templates (add new ones here)
+- `src/plan.js`: dates, steps and labels for any plan
+- `src/exercises.js`: exercise list and demo videos
+- `src/store.js`: sign-in, plans and logs (Supabase)
 - `src/main.js`: the pages and guided workout
 - `src/voice.js`: read aloud, voice commands, screen awake, earbud button
 - `src/charts.js`: progress charts
 - `src/coachText.js`: the text Claude reads
-- `api/logs.js`, `api/sync.js`, `api/coach.js`, `api/ask.js`: server routes
+- `api/config.js`, `api/ask.js`, `api/sync.js`, `api/coach.js`: server routes

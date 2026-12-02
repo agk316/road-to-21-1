@@ -1,5 +1,5 @@
-// Runs from the watch, read from intervals.icu (where Zepp sends them).
-import { authed, env } from "./_lib/db.js";
+// Runs from the watch, read from intervals.icu with the person's own keys (Settings).
+import { user, settingsFor } from "./_lib/db.js";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -16,14 +16,14 @@ export function simplify(a) {
 }
 
 export default async function handler(req, res) {
-  if (!authed(req, res)) return;
+  const uid = await user(req, res); if (!uid) return;
   const { oldest, newest } = req.query;
   if (!DATE.test(oldest || "") || !DATE.test(newest || "")) return res.status(400).json({ error: "Bad dates" });
-  const id = env("INTERVALS_ATHLETE_ID"), key = env("INTERVALS_API_KEY");
-  if (!id || !key) return res.status(500).json({ error: "intervals.icu is not set up in Vercel" });
   try {
-    const r = await fetch(`https://intervals.icu/api/v1/athlete/${encodeURIComponent(id)}/activities?oldest=${oldest}&newest=${newest}`, {
-      headers: { authorization: "Basic " + Buffer.from("API_KEY:" + key).toString("base64") },
+    const s = await settingsFor(uid);
+    if (!s.intervals_id || !s.intervals_key) return res.status(400).json({ error: "Add your intervals.icu ID and key in Settings" });
+    const r = await fetch(`https://intervals.icu/api/v1/athlete/${encodeURIComponent(s.intervals_id)}/activities?oldest=${oldest}&newest=${newest}`, {
+      headers: { authorization: "Basic " + Buffer.from("API_KEY:" + s.intervals_key).toString("base64") },
     });
     if (!r.ok) return res.status(502).json({ error: `intervals.icu ${r.status}` });
     const list = await r.json();

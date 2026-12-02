@@ -69,18 +69,6 @@ input[type=range] { padding: 0; accent-color: var(--red) }
 .gstep { font: 800 clamp(26px, 7.4vw, 38px)/1.15 Archivo, sans-serif; letter-spacing: -.02em; margin: 0; text-wrap: balance }
 .gtime { font: 900 clamp(64px, 19vw, 104px)/1 Archivo, sans-serif; letter-spacing: -.04em; font-variant-numeric: tabular-nums; color: var(--red) }
 .last { font-size: 15px; background: var(--panel); border-radius: 10px; padding: 8px 12px }
-/* pocket (hands-free) mode: black screen, big text, hold to unlock */
-body.locked nav { pointer-events: none; opacity: .2 }
-body.locked header { display: none }
-body.locked .app { grid-template-rows: minmax(0, 1fr) auto }
-.pocket { position: fixed; inset: 0; z-index: 10; background: #000; color: #f2f2f0; padding: 24px 20px calc(24px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 14px; touch-action: none; user-select: none }
-.pocket .gtime { color: #ff5a5f }
-.mute2 { color: #a3a8b3; font-size: 15px }
-.mic { font-size: 16px; font-weight: 600; color: #9fdcb9 }
-.mic.off { color: #f3dc8a }
-.unlock { background: #1b1d22; color: #f2f2f0; border: 1px solid #333; min-height: 72px; font-size: 18px; width: 100%; position: relative; overflow: hidden }
-.unlock.hold::after { content: ""; position: absolute; inset: 0; background: rgba(255, 255, 255, .18); transform-origin: left; animation: fill 2s linear forwards }
-@keyframes fill { from { transform: scaleX(0) } to { transform: scaleX(1) } }
 /* lists */
 .list { display: grid; gap: 6px }
 .wrow { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: 10px; text-align: left; padding: 8px 12px; min-height: 52px; font-weight: 400; justify-content: stretch }
@@ -120,3 +108,68 @@ body.locked .app { grid-template-rows: minmax(0, 1fr) auto }
 summary { font-weight: 600; cursor: pointer }
 @media (max-height: 640px) { .gtime { font-size: 56px } .gstep { font-size: 24px } button.xl { min-height: 56px } }
 .fb { white-space: pre-wrap; border-left: 4px solid var(--red); padding: 10px 14px; background: var(--panel); border-radius: 0 10px 10px 0; font-size: 15px }
+
+/* small controls */
+button.sm, .btn.sm { min-height: 36px; font-size: 14px; padding: 0 12px }
+button.link { border: 0; background: none; color: var(--blue); min-height: 36px; padding: 0; font-weight: 600 }
+.g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px }
+.auth { display: grid; gap: 12px; max-width: 420px; width: 100%; margin: 12px auto }
+.auth h2 { font: 800 26px Archivo, sans-serif; margin: 0 }
+.prow { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap }
+.prow.sel { border: 2px solid var(--ink) }
+/* workout blocks: one row per step, repeats grouped */
+.blocks { display: grid; gap: 8px }
+.blk { display: grid; gap: 4px }
+.blk.rep { grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: stretch; border: 1px solid var(--line); border-radius: 12px; padding: 6px }
+.rx { font: 900 22px Archivo, sans-serif; color: var(--red); display: flex; align-items: center; padding: 0 6px; border-right: 2px solid var(--line) }
+.rows { display: grid; gap: 4px }
+.srow { display: grid; grid-template-columns: 3.4em auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: var(--panel); border-left: 5px solid var(--zc, var(--line)); font-size: 15px }
+.srow .act { font-size: 13px; font-weight: 600; color: var(--mute) }
+.srow b { font: 800 16px Archivo, sans-serif; white-space: nowrap }
+.srow .zn { color: var(--mute); font-size: 14px; overflow: hidden; text-overflow: ellipsis }
+.srow.ex { grid-template-columns: 1.6em minmax(0, 1fr) auto auto }
+.srow.ex b { white-space: normal; font: 600 15px Inter, sans-serif }
+.z-easy { --zc: #2a9d5c } .z-steady { --zc: #e08a1e } .z-race { --zc: #d8232a } .z-fast { --zc: #7b4ee0 } .z-hold { --zc: #3d6fe0 } .z-all { --zc: #111318 } .ex { --zc: #c9b6f2 }
+.vbtn { min-height: 34px; width: 40px; padding: 0; border-radius: 99px; background: var(--red); color: #fff; border: 0; font-size: 13px }
+.vbtn.wide { width: 100%; min-height: 40px; border-radius: 10px }
+.video { display: grid; gap: 6px }
+.video iframe { width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 12px; background: #000 }
+.xbtn { min-height: 30px; font-size: 13px; padding: 0 10px; margin-left: 8px }
+.vgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px }
+.thumb { padding: 0; display: grid; overflow: hidden; border-radius: 12px; text-align: left; min-height: 0; justify-content: stretch; background: var(--panel) }
+.thumb img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block }
+.thumb span { padding: 6px 8px; font-size: 13px }
+.vthumb .video { grid-column: 1 / -1 }
+/* guided workout: timer on top, scrolling list, buttons at the bottom */
+.page.guide { padding: 0; gap: 0; overflow: hidden }
+.gwrap { height: 100%; overflow: hidden; display: grid; grid-template-rows: auto minmax(0, 1fr) auto }
+.gtop { padding: 10px 16px 8px; display: grid; gap: 4px; border-bottom: 1px solid var(--line); background: var(--bg) }
+.gtop .gtime { font-size: clamp(56px, 17vw, 92px) }
+#vbox:empty { display: none }
+.gtop #vbox { padding-top: 6px }
+.glist { position: relative; min-height: 0; list-style: none; margin: 0; padding: 20vh 16px; overflow-y: auto; display: grid; gap: 6px; align-content: start; scroll-behavior: smooth }
+.g { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px; align-items: center; opacity: .55; transition: opacity .2s, transform .2s }
+.g .srow { grid-column: 2 }
+.g .rnd { font: 800 12px Archivo, sans-serif; color: var(--mute); min-width: 2.6em; text-align: center }
+.g:not(:has(.rnd)) .srow { grid-column: 1 / -1 }
+.g .spl { grid-column: 2; font-size: 13px; color: var(--ok); font-weight: 600; padding-left: 12px }
+.g.done { opacity: .45 }
+.g.cur { opacity: 1; transform: scale(1.02) }
+.g.cur .srow { background: var(--ink); color: var(--bg); padding: 16px 12px; font-size: 17px }
+.g.cur .srow .act, .g.cur .srow .zn { color: inherit; opacity: .8 }
+.g.cur .srow b { font-size: 22px }
+.gbot { padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); display: grid; gap: 8px; border-top: 1px solid var(--line); background: var(--bg) }
+/* pocket (hands-free) mode: black screen, hold to unlock */
+body.locked nav, body.locked header { display: none }
+body.locked .app { grid-template-rows: minmax(0, 1fr) }
+.gwrap.pocket, .gwrap.pocket .gtop, .gwrap.pocket .gbot { background: #000; color: #f2f2f0; border-color: #222; touch-action: none; user-select: none }
+.gwrap.pocket .gtime { color: #ff5a5f }
+.gwrap.pocket .srow { background: #15171b; color: #f2f2f0 }
+.gwrap.pocket .g.cur .srow { background: #f2f2f0; color: #000 }
+.mute2 { color: #8a909c; font-size: 14px }
+.mic { font-size: 15px; font-weight: 600; color: #9fdcb9 }
+.mic.off { color: #f3dc8a }
+.unlock { background: #1b1d22; color: #f2f2f0; border: 1px solid #333; min-height: 64px; font-size: 18px; width: 100%; position: relative; overflow: hidden }
+.unlock.hold::after { content: ""; position: absolute; inset: 0; background: rgba(255, 255, 255, .18); transform-origin: left; animation: fill 2s linear forwards }
+@keyframes fill { from { transform: scaleX(0) } to { transform: scaleX(1) } }
+nav[hidden] { display: none }
