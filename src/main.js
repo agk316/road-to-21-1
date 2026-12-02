@@ -10,7 +10,7 @@ const now = new Date(); now.setHours(0, 0, 0, 0);
 const TODAY = Math.max(1, Math.min(RACE_DAY, todayIndex()));
 const LAST = PLAN.length - 1;
 
-let page = "today", logTab = "log", moreTab = "paces";
+let page = "today", logTab = "log", moreTab = store.key ? "paces" : "set";
 let sel = TODAY, wk = Math.floor(TODAY / 7), flash = "", resetArm = false, tick = null;
 let speakOn = pref("r211speak"), autoNext = localStorage.getItem("r211auto") !== "0";
 let run = null, hands = false, warned = -1;
@@ -165,9 +165,9 @@ function viewCoach() {
     <button class="p xl" id="cCopy">Copy log for Claude</button>
     <p class="mute" id="cMsg" style="margin:0">Use this if a chat can't open the link. It copies the same text.</p>`;
 }
-const MORE = [["paces", "Paces"], ["a", "Strength A"], ["b", "Strength B"], ["c", "Circuit"], ["how", "How I coach"], ["set", "Settings"]];
+const MORE = [["set", "⚙ Settings"], ["paces", "Paces"], ["a", "Strength A"], ["b", "Strength B"], ["c", "Circuit"], ["how", "How I coach"]];
 function viewMore() {
-  const tabs = `<div class="seg">${MORE.map(([a, b]) => `<button data-mt="${a}" aria-pressed="${moreTab === a}">${b}</button>`).join("")}</div>`;
+  const tabs = `<div class="seg wrap">${MORE.map(([a, b]) => `<button data-mt="${a}" aria-pressed="${moreTab === a}">${b}</button>`).join("")}</div>`;
   const ex = (x) => `<div class="kt">${x.map((e) => `<div><a href="${yt(e[0])}" target="_blank" rel="noopener">${e[0]} ↗</a><span>${e[1]}</span></div>`).join("")}</div><p class="mute" style="margin:0">Tap an exercise for demo videos.</p>`;
   let b = "";
   if (moreTab === "paces") b = `<div class="kt">${PACES.map((p) => `<div><span>${p[0]}</span><span>${p[1]} per km</span></div>`).join("")}</div><p class="mute" style="margin:0">Estimates for a sub-2:00 finish. Sub-2:00 needs 5:41 per km or faster.</p>`;
