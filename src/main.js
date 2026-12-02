@@ -178,7 +178,7 @@ function feedbackCard(k) {
   const l = L()[k] || {};
   if (coachBusy[k]) return `<div class="fb"><b>Coach</b>\nReading your workout…</div>`;
   if (l.feedback) return `<div class="fb"><b>Coach</b>\n${esc(l.feedback)}</div>`;
-  if (l.coachError) return `<div class="fb"><b>Coach</b>\n${esc(l.coachError)}</div>`;
+  if (l.coachError) return `<div class="fb"><b>Coach</b>\n${esc(l.coachError)}\n<button class="btn" data-retry="${k}">Try again</button></div>`;
   return "";
 }
 function viewLog() {
@@ -325,6 +325,7 @@ function bind() {
   on("toLog", () => { page = "log"; logTab = "log"; flash = ""; render(); });
   on("wPrev", () => { wk--; render(); }); on("wNext", () => { wk++; render(); });
   document.querySelectorAll("[data-i]").forEach((b) => (b.onclick = () => { sel = +b.dataset.i; page = "today"; render(); }));
+  document.querySelectorAll("[data-retry]").forEach((b) => (b.onclick = () => autoCoach(b.dataset.retry)));
   document.querySelectorAll("[data-lt]").forEach((b) => (b.onclick = () => { logTab = b.dataset.lt; render(); }));
   document.querySelectorAll("[data-mt]").forEach((b) => (b.onclick = () => { moreTab = b.dataset.mt; flash = ""; delArm = ""; render(); }));
   if (page === "progress") bindTips($("main"));
@@ -437,10 +438,10 @@ async function autoCoach(k) {
     const l = { ...(L()[k] || {}), feedback: text, updatedAt: new Date().toISOString() }; delete l.coachError;
     await store.put(k, l);
   } catch (e) {
-    store.logs[k] = { ...(L()[k] || {}), coachError: e.status === 429 ? "The coach has used today's free limit. Try again tomorrow." : "Couldn't reach the coach: " + e.message };
+    store.logs[k] = { ...(L()[k] || {}), coachError: /busy/.test(e.message) ? e.message : e.status === 429 ? "The coach has used today's free limit. Try again tomorrow." : "Couldn't reach the coach: " + e.message };
   }
   coachBusy[k] = false;
-  if (page === "log" && !run) { const a = document.activeElement; if (!(a && /INPUT|TEXTAREA/.test(a.tagName))) render(); else { const f = document.querySelector(".fb"); if (f) f.outerHTML = feedbackCard(k); } }
+  if (page === "log" && !run) { const a = document.activeElement; if (!(a && /INPUT|TEXTAREA/.test(a.tagName))) render(); else { const f = document.querySelector(".fb"); if (f) { f.outerHTML = feedbackCard(k); const b = document.querySelector("[data-retry]"); if (b) b.onclick = () => autoCoach(k); } } }
 }
 
 /* ---------- watch sync ---------- */

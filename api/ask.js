@@ -15,14 +15,26 @@ export default async function handler(req, res) {
     const d = await planAndLogs(uid, planId);
     if (!d) return res.status(404).json({ error: "Plan not found" });
     const ask = `Give feedback on the session of ${date}. 3 to 5 short lines. Plain words, short sentences, direct, no preamble, no markdown. Work out the pace and compare it with the target. If you see warning signs, say what to change in the next sessions. End with one line on what to focus on next.`;
-    const model = env("GEMINI_MODEL") || "gemini-flash-latest";
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-goog-api-key": key },
-      body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: coachText(d.plan, d.logs, new Date()) + "\n\n## Question\n" + ask }] }] }),
-    });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) return res.status(r.status === 429 ? 429 : 502).json({ error: `Gemini ${r.status}: ${j.error?.message || "error"}` });
+    const prompt = coachText(d.plan, d.logs, new Date()) + "\n\n## Question\n" + ask;
+    // Busy models (503/500/429) are common on the free tier: retry once, then try backup models.
+    const models = [...new Set([env("GEMINI_MODEL") || "gemini-flash-latest", "gemini-flash-lite-latest", "gemini-2.5-flash"])];
+    let r, j, last = "";
+    outer: for (const model of models) {
+      for (let t = 0; t < 2; t++) {
+        r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-goog-api-key": key },
+          body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }] }),
+        });
+        j = await r.json().catch(() => ({}));
+        if (r.ok) break outer;
+        last = `Gemini ${r.status}: ${j.error?.message || "error"}`;
+        if (![429, 500, 503, 404].includes(r.status)) break outer;
+        if (r.status === 404) break; // model name not available: go to the next one
+        if (t === 0) await new Promise((ok) => setTimeout(ok, 1500));
+      }
+    }
+    if (!r.ok) return res.status(r.status === 429 ? 429 : 502).json({ error: [429, 500, 503].includes(r.status) ? "The coach is busy right now. Tap Ask coach again in a minute." : last });
     const text = (j.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("").trim();
     if (!text) return res.status(502).json({ error: "Gemini gave no answer" });
     res.status(200).json({ text });
