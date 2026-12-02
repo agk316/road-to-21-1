@@ -26,6 +26,8 @@ npm test        # unit tests
 | `SUPABASE_SERVICE_KEY` | The `service_role` key from step 1 |
 | `INTERVALS_ATHLETE_ID` | From step 2, like `i12345` |
 | `INTERVALS_API_KEY` | From step 2 |
+| `GEMINI_API_KEY` | Free key from aistudio.google.com/apikey, for "Ask coach" |
+| `GEMINI_MODEL` | Optional. Defaults to `gemini-flash-latest` |
 
 4. Open the Vercel link on your phone. More → Settings → paste your `APP_KEY` → Save key.
 
@@ -38,4 +40,4 @@ To reset the coach link, change `COACH_TOKEN` in Vercel and redeploy.
 - `src/voice.js`: read aloud, voice commands, screen awake, earbud button
 - `src/charts.js`: progress charts
 - `src/coachText.js`: the text Claude reads
-- `api/logs.js`, `api/sync.js`, `api/coach.js`: server routes
+- `api/logs.js`, `api/sync.js`, `api/coach.js`, `api/ask.js`: server routes

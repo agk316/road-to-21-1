@@ -158,11 +158,14 @@ function viewLog() {
 }
 function viewCoach() {
   const link = store.coachUrl;
-  return `<div class="card"><b>Get coaching from Claude</b>
+  const l = L()[iso(sel)] || {};
+  const ai = store.key ? `<div class="fb" id="fb">${esc(l.feedback || "Save your log, then tap Ask coach.")}</div>
+    <button class="p xl" id="ask">Ask coach</button>` : "";
+  return `${ai}<div class="card"><b>Or ask Claude in a chat</b>
     <p class="mute" style="margin:6px 0 0">Paste your coach link into a Claude chat and ask “How did this week go?”. Claude reads your plan, every log and your splits.</p></div>
     ${link ? `<label>Your coach link<input id="clink" readonly value="${esc(link)}"></label><button id="cLink">Copy coach link</button>`
       : `<p class="mute" style="margin:0">Your coach link appears here once the app is connected to your account (More → Settings).</p>`}
-    <button class="p xl" id="cCopy">Copy log for Claude</button>
+    <button id="cCopy">Copy log for Claude</button>
     <p class="mute" id="cMsg" style="margin:0">Use this if a chat can't open the link. It copies the same text.</p>`;
 }
 const MORE = [["set", "⚙ Settings"], ["paces", "Paces"], ["a", "Strength A"], ["b", "Strength B"], ["c", "Circuit"], ["how", "How I coach"]];
@@ -273,6 +276,7 @@ function bind() {
     flash = "Saved. Tap Coach to get feedback from Claude."; render();
   });
   on("watch", fillFromWatch);
+  on("ask", askCoach);
   on("cCopy", async () => { try { await navigator.clipboard.writeText(coachText(L(), store.overrides)); $("cMsg").textContent = "Copied. Paste it into a Claude chat."; } catch (e) { $("cMsg").textContent = "Couldn't copy. Try again."; } });
   on("cLink", async () => { try { await navigator.clipboard.writeText(store.coachUrl); $("cMsg").textContent = "Link copied. Paste it into a Claude chat."; } catch (e) { $("clink").select(); } });
 
@@ -293,6 +297,22 @@ async function finish(steps) {
   await store.put(k, { ...prev, date: k, slot: e, session: pl.text, type: TYPES[pl.type][0], steps: out, time: prev.time || hms(tot), km: prev.km || (pl.km ? String(pl.km) : ""), done: true, updatedAt: new Date().toISOString() });
   flash = "Workout saved: " + hms(tot) + ". Add heart rate and effort, then Save.";
   page = "log"; logTab = "log"; render();
+}
+
+let asking = false;
+async function askCoach() {
+  const fb = $("fb"), k = iso(sel), l = L()[k];
+  if (asking) return;
+  if (!l || !l.done) { fb.textContent = "Log this session first, then ask."; return; }
+  asking = true; fb.textContent = "Thinking…";
+  try {
+    const { text } = await store.api("/api/ask", { method: "POST", body: JSON.stringify({ date: k }) });
+    await store.put(k, { ...L()[k], feedback: text, updatedAt: new Date().toISOString() });
+    const f = $("fb"); if (f) f.textContent = text;
+  } catch (e) {
+    const f = $("fb"); if (f) f.textContent = e.status === 429 ? "Coach has hit today's free limit. Try again tomorrow." : "Couldn't get feedback: " + e.message;
+  }
+  asking = false;
 }
 
 /* ---------- watch sync ---------- */

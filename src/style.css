@@ -119,3 +119,4 @@ body.locked .app { grid-template-rows: minmax(0, 1fr) auto }
 .tbl th, .tbl td { text-align: left; padding: 6px 4px; border-top: 1px solid var(--line) }
 summary { font-weight: 600; cursor: pointer }
 @media (max-height: 640px) { .gtime { font-size: 56px } .gstep { font-size: 24px } button.xl { min-height: 56px } }
+.fb { white-space: pre-wrap; border-left: 4px solid var(--red); padding: 10px 14px; background: var(--panel); border-radius: 0 10px 10px 0; font-size: 15px }
