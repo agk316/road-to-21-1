@@ -21,7 +21,8 @@ export async function sb(path, opts = {}) {
   if (!url || !key) throw new Error("Supabase is not set up in Vercel");
   const r = await fetch(`${url.replace(/\/$/, "")}/rest/v1/${path}`, {
     ...opts,
-    headers: { apikey: key, authorization: `Bearer ${key}`, "content-type": "application/json", ...(opts.headers || {}) },
+    // New-style secret keys (sb_secret_...) go in the apikey header only; legacy service_role keys also as a Bearer token.
+    headers: { apikey: key, ...(key.startsWith("sb_") ? {} : { authorization: `Bearer ${key}` }), "content-type": "application/json", ...(opts.headers || {}) },
   });
   if (!r.ok) throw new Error(`Supabase ${r.status}: ${await r.text()}`);
   return r.status === 204 ? null : r.json().catch(() => null);
